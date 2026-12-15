@@ -1,0 +1,15 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "koe-web",
+  "compatibility_date": "2026-12-01",
+  "account_id": "541fb28c8b967d116aa21c29d2958826",
+  "workers_dev": true,
+  "assets": {
+    "directory": "./out",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  },
+  "routes": [
+    { "pattern": "koe.hieuintech.com", "custom_domain": true }
+  ]
+}

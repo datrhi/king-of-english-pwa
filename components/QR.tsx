@@ -17,7 +17,7 @@ export default function QR() {
           <div className="bg-white p-4 rounded-lg">
             <QRCodeSVG
               value={
-                process.env.NEXT_PUBLIC_APP_URL || "https://koe.091200.xyz"
+                process.env.NEXT_PUBLIC_APP_URL || "https://koe.hieuintech.com"
               }
               size={200}
               level="H"

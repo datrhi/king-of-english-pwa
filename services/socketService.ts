@@ -1,25 +1,126 @@
-import { io, Socket } from "socket.io-client";
-
-let socket: Socket | null = null;
+type Listener = (data: any) => void;
 
 /**
- * Initialize socket connection for rooms
+ * Minimal socket.io-like client over a native WebSocket.
+ * The backend runs on Cloudflare Workers: one Durable Object per room, reached at
+ * `${NEXT_PUBLIC_API_URL}/rooms/:pin/ws`. Frames are JSON `{ event, data }`.
+ *
+ * Listeners live on this object, not on the connection, so handlers registered
+ * before `joinRoom` opens the connection still receive events.
  */
-export const initializeRoomSocket = (): Socket => {
-  if (!socket) {
-    const socketUrl =
-      process.env.NEXT_PUBLIC_API_URL?.replace(/\/api$/, "") ||
-      "http://localhost:3001";
-    socket = io(`${socketUrl}/rooms`, {
-      transports: ["websocket", "polling"],
-      autoConnect: true,
-    });
+class RoomSocket {
+  private ws: WebSocket | null = null;
+  private pin: string | null = null;
+  private queue: string[] = [];
+  private listeners = new Map<string, Set<Listener>>();
+  private pingTimer: ReturnType<typeof setInterval> | null = null;
+
+  get connected() {
+    return this.ws?.readyState === WebSocket.OPEN;
   }
+
+  connect(pin: string) {
+    if (this.ws && this.pin === pin && this.ws.readyState <= WebSocket.OPEN) return;
+    this.disconnect();
+    this.pin = pin;
+
+    const ws = new WebSocket(buildRoomSocketUrl(pin));
+    this.ws = ws;
+    ws.onopen = () => {
+      for (const frame of this.queue) ws.send(frame);
+      this.queue = [];
+      this.pingTimer = setInterval(() => {
+        if (ws.readyState === WebSocket.OPEN) ws.send("ping");
+      }, 25000);
+    };
+    ws.onmessage = (msg) => {
+      if (typeof msg.data !== "string" || msg.data === "pong") return;
+      try {
+        const { event, data } = JSON.parse(msg.data);
+        this.dispatch(event, data);
+      } catch {
+        // ignore malformed frames
+      }
+    };
+    ws.onerror = () => {
+      if (this.ws === ws && ws.readyState !== WebSocket.OPEN) {
+        this.dispatch("error", { message: "Could not connect to room server" });
+      }
+    };
+    ws.onclose = () => {
+      if (this.ws === ws) this.cleanup();
+    };
+  }
+
+  emit(event: string, data?: unknown) {
+    const frame = JSON.stringify({ event, data });
+    if (!this.ws) return;
+    if (this.ws.readyState === WebSocket.OPEN) this.ws.send(frame);
+    else if (this.ws.readyState === WebSocket.CONNECTING) this.queue.push(frame);
+  }
+
+  on(event: string, cb: Listener) {
+    if (!this.listeners.has(event)) this.listeners.set(event, new Set());
+    this.listeners.get(event)!.add(cb);
+    return this;
+  }
+
+  once(event: string, cb: Listener) {
+    const wrapper: Listener = (data) => {
+      this.listeners.get(event)?.delete(wrapper);
+      cb(data);
+    };
+    return this.on(event, wrapper);
+  }
+
+  /** Remove one listener, or every listener for the event. */
+  off(event: string, cb?: Listener) {
+    if (cb) this.listeners.get(event)?.delete(cb);
+    else this.listeners.delete(event);
+    return this;
+  }
+
+  disconnect() {
+    const ws = this.ws;
+    this.cleanup();
+    if (ws && ws.readyState <= WebSocket.OPEN) ws.close(1000, "client disconnect");
+  }
+
+  private cleanup() {
+    if (this.pingTimer) clearInterval(this.pingTimer);
+    this.pingTimer = null;
+    this.ws = null;
+    this.pin = null;
+    this.queue = [];
+  }
+
+  private dispatch(event: string, data: unknown) {
+    Array.from(this.listeners.get(event) ?? []).forEach((cb) => cb(data));
+  }
+}
+
+export type Socket = RoomSocket;
+
+const buildRoomSocketUrl = (pin: string) => {
+  const apiUrl = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8787/api").replace(
+    /\/$/,
+    ""
+  );
+  return `${apiUrl.replace(/^http/, "ws")}/rooms/${encodeURIComponent(pin)}/ws`;
+};
+
+const socket = new RoomSocket();
+
+/**
+ * Open (or reuse) the realtime connection for a room
+ */
+export const initializeRoomSocket = (pinCode: string): Socket => {
+  socket.connect(pinCode);
   return socket;
 };
 
 /**
- * Get the current socket instance
+ * Get the room socket (listeners can be attached before connecting)
  */
 export const getRoomSocket = (): Socket | null => {
   return socket;
@@ -71,19 +172,20 @@ export const joinRoom = (
   error?: string;
 }> => {
   return new Promise((resolve) => {
-    const roomSocket = initializeRoomSocket();
+    const roomSocket = initializeRoomSocket(pinCode);
 
-    // Listen for successful join
-    roomSocket.once("joinedRoom", (data: JoinedRoomResponse) => {
+    const onJoined = (data: JoinedRoomResponse) => {
+      roomSocket.off("joinedRoom", onJoined).off("error", onError);
       console.log("Successfully joined room:", data);
       resolve({ success: true, data });
-    });
-
-    // Listen for errors
-    roomSocket.once("error", (error) => {
+    };
+    const onError = (error: { message: string }) => {
+      roomSocket.off("joinedRoom", onJoined).off("error", onError);
       console.error("Error joining room:", error);
       resolve({ success: false, error: error.message });
-    });
+    };
+    roomSocket.on("joinedRoom", onJoined);
+    roomSocket.on("error", onError);
 
     // Emit join room event
     roomSocket.emit("joinRoom", { pinCode, name, avatar });
@@ -170,10 +272,7 @@ export const offRoomClosed = () => {
  * Disconnect from socket
  */
 export const disconnectRoomSocket = () => {
-  if (socket) {
-    socket.disconnect();
-    socket = null;
-  }
+  socket.disconnect();
 };
 
 /**

@@ -28,7 +28,7 @@ import {
   saveUsername,
 } from "@/services/userService";
 import { Preloader } from "konsta/react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 export default function LobbyScreen() {
   const navigation = useNavigation();
@@ -88,7 +88,13 @@ export default function LobbyScreen() {
 
   const { emitEvent } = useEmitRoomEvent();
 
+  // Join once per PIN: showAlert/navigation change identity on re-render and
+  // would otherwise re-send joinRoom (and override the "Room Closed" dialog).
+  const joinedPinRef = useRef<string | null>(null);
+
   useEffect(() => {
+    if (joinedPinRef.current === pin) return;
+    joinedPinRef.current = pin;
     const initRoom = async () => {
       try {
         const userName = await getUsername();

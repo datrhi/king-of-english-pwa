@@ -1,40 +1,34 @@
-# Serwist example - next-basic
+# King Of English (PWA)
 
-This example demonstrates how to use Serwist with Next.js.
+Next.js PWA, build thành **static site** (`output: "export"`) và chạy trên
+**Cloudflare Workers Static Assets** tại `https://koe.hieuintech.com`.
 
-## Usage
+API + realtime: `https://api-koe.hieuintech.com/api` (repo `koe-backend`, Cloudflare Workers + D1 + Durable Objects).
+Không còn chạy Docker trên Mac mini.
 
-[![Open in Gitpod and run](https://img.shields.io/badge/Open%20In-Gitpod.io-%231966D2?style=for-the-badge&logo=gitpod)](https://gitpod.io/#https://github.com/serwist/serwist/)
+## Cấu hình
+
+`.env` (được bake vào lúc build):
+
+```
+NEXT_PUBLIC_API_URL=https://api-koe.hieuintech.com/api
+NEXT_PUBLIC_APP_URL=https://koe.hieuintech.com
+```
+
+Phòng chơi dùng WebSocket native tới `${NEXT_PUBLIC_API_URL}/rooms/:pin/ws`
+(xem `services/socketService.ts`), không còn socket.io.
+
+## Dev
 
 ```bash
-cd examples/next-basic
-pnpm build
-pnpm start
+pnpm install
+pnpm dev          # Next dev server
+pnpm preview      # build static + chạy bằng wrangler dev
 ```
 
-or
+## Deploy
 
-Execute [`degit`](https://github.com/Rich-Harris/degit) with [npm](https://docs.npmjs.com/cli/init), [Yarn](https://yarnpkg.com/lang/en/docs/cli/create/), [pnpm](https://pnpm.io), or [bun](https://bun.sh) to bootstrap the example:
+Push lên `main` → GitHub Actions build và `wrangler deploy` (worker `koe-web`, custom domain `koe.hieuintech.com`).
+Cần repository secret `CLOUDFLARE_API_TOKEN` (quyền *Workers Scripts: Edit*, *Workers Routes: Edit*, *DNS: Edit* trên zone `hieuintech.com`).
 
-```bash
-npx degit serwist/serwist/examples/next-basic my-app
-```
-
-```bash
-yarn degit serwist/serwist/examples/next-basic my-app
-```
-
-```bash
-pnpx degit serwist/serwist/examples/next-basic my-app
-```
-
-```bash
-bunx degit serwist/serwist/examples/next-basic my-app
-```
-
-## Recommended `.gitignore`
-
-```gitignore
-public/sw*
-public/swe-worker*
-```
+Deploy tay: `npx wrangler login && pnpm deploy`.

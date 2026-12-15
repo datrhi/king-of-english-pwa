@@ -17,8 +17,11 @@ const withSerwist = withSerwistInit({
 /** @type {import("next").NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
-  output: "standalone",
+  // Static export served by Cloudflare Workers Static Assets (see wrangler.jsonc).
+  output: "export",
   images: {
+    // No Next.js image server on Cloudflare: load images directly.
+    unoptimized: true,
     remotePatterns: [
       {
         protocol: "https",
@@ -46,19 +49,7 @@ const nextConfig = {
   experimental: {
     reactCompiler: true,
   },
-  async headers() {
-    return [
-      {
-        source: "/:path*",
-        headers: [
-          {
-            key: "Cache-Control",
-            value: "no-transform",
-          },
-        ],
-      },
-    ];
-  },
+  // Response headers live in public/_headers (applied by Cloudflare).
 };
 
 export default withSerwist(nextConfig);

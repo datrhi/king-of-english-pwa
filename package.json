@@ -1,5 +1,5 @@
 {
-  "name": "@serwist-example/next-basic",
+  "name": "king-of-english-pwa",
   "version": "1.0.0",
   "type": "module",
   "license": "MIT",
@@ -8,7 +8,9 @@
     "dev": "next dev --turbopack",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "deploy": "next build && npx --yes wrangler@4 deploy",
+    "preview": "next build && npx --yes wrangler@4 dev"
   },
   "dependencies": {
     "@khmyznikov/pwa-install": "^0.6.3",
@@ -27,7 +29,6 @@
     "react-dom": "19.1.1",
     "sass": "^1.93.3",
     "serwist": "latest",
-    "socket.io-client": "^4.8.1",
     "swiper": "^12.0.3"
   },
   "devDependencies": {
